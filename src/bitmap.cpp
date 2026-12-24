@@ -87,7 +87,7 @@ Bitmap::Bitmap(int width, int height, bool transparent) {
 Bitmap::Bitmap(void *pixels, int width, int height, int pitch, const DynamicFormat& _format) {
 	format = _format;
 	pixman_format = find_format(format);
-	Init(width, height, pixels, pitch, false);
+	Init(width, height, pixels, pitch, pixels == nullptr);
 }
 
 Bitmap::Bitmap(Filesystem_Stream::InputStream stream, bool transparent, uint32_t flags) {
@@ -173,7 +173,11 @@ Bitmap::Bitmap(Bitmap const& source, Rect const& src_rect, bool transparent) {
 }
 
 bool Bitmap::WritePNG(std::ostream& os) const {
-	size_t const width = GetWidth(), height = GetHeight();
+	return WritePNG(os, GetRect());
+}
+
+bool Bitmap::WritePNG(std::ostream& os, Rect const& src_rect) const {
+	size_t const width = src_rect.width, height = src_rect.height;
 	size_t const stride = width * 4;
 
 	std::vector<uint32_t> data(width * height);
@@ -194,7 +198,7 @@ bool Bitmap::WritePNG(std::ostream& os) const {
 
 	auto dst = PixmanImagePtr{pixman_image_create_bits(format, width, height, &data.front(), stride)};
 	pixman_image_composite32(PIXMAN_OP_SRC, bitmap.get(), NULL, dst.get(),
-							 0, 0, 0, 0, 0, 0, width, height);
+							 src_rect.x, src_rect.y, 0, 0, 0, 0, width, height);
 
 	return ImagePNG::Write(os, width, height, &data.front(), GetTransparent());
 }
@@ -811,6 +815,17 @@ void Bitmap::Clear() {
 	}
 
 	memset(pixels(), '\0', height() * pitch());
+}
+
+void Bitmap::SetClipRect(Rect const& rect) {
+	pixman_region32_t region;
+	pixman_region32_init_rect(&region, rect.x, rect.y, rect.width, rect.height);
+	pixman_image_set_clip_region32(bitmap.get(), &region);
+	pixman_region32_fini(&region);
+}
+
+void Bitmap::ResetClipRect() {
+	pixman_image_set_clip_region32(bitmap.get(), nullptr);
 }
 
 void Bitmap::ClearRect(Rect const& dst_rect) {

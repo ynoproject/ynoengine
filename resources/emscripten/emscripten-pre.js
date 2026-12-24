@@ -59,7 +59,7 @@ var lang_pushed = false;
  */
 function parseArgs () {
   if (!isMainThread) return [];
-  const items = location.search.substr(1).split("&");
+  const items = window.location.search.slice(1).split("&");
   let result = [];
 
   // Store saves in subdirectory `Save`

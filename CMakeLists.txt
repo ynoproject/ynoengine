@@ -1,6 +1,6 @@
-cmake_minimum_required(VERSION 3.18...3.31 FATAL_ERROR)
+cmake_minimum_required(VERSION 3.22...4.4 FATAL_ERROR)
 
-project(EasyRPG_Player VERSION 0.8.1
+project(EasyRPG_Player VERSION 0.8.2
 	DESCRIPTION "Interpreter for RPG Maker 2000/2003 games"
 	HOMEPAGE_URL "https://easyrpg.org"
 	LANGUAGES CXX)
@@ -111,6 +111,14 @@ add_library(${PROJECT_NAME} OBJECT
 	src/drawable_mgr.h
 	src/dynrpg_easyrpg.cpp
 	src/dynrpg_easyrpg.h
+	src/dynrpg_gameclock.cpp
+	src/dynrpg_gameclock.h
+	src/dynrpg_params.cpp
+	src/dynrpg_params.h
+	src/dynrpg_particle_v1.cpp
+	src/dynrpg_particle_v1.h
+	src/dynrpg_particle_v2.cpp
+	src/dynrpg_particle_v2.h
 	src/dynrpg_textplugin.cpp
 	src/dynrpg_textplugin.h
 	src/enemyai.cpp
@@ -406,6 +414,8 @@ add_library(${PROJECT_NAME} OBJECT
 	src/weather.h
 	src/web_api.cpp
 	src/web_api.h
+	src/window.cpp
+	src/window.h
 	src/window_about.cpp
 	src/window_about.h
 	src/window_actorinfo.cpp
@@ -426,7 +436,8 @@ add_library(${PROJECT_NAME} OBJECT
 	src/window_command.h
 	src/window_command_horizontal.cpp
 	src/window_command_horizontal.h
-	src/window.cpp
+	src/window_debug_picture.cpp
+	src/window_debug_picture.h
 	src/window_equip.cpp
 	src/window_equip.h
 	src/window_equipitem.cpp
@@ -439,7 +450,6 @@ add_library(${PROJECT_NAME} OBJECT
 	src/window_gamelist.h
 	src/window_gold.cpp
 	src/window_gold.h
-	src/window.h
 	src/window_help.cpp
 	src/window_help.h
 	src/window_import_progress.cpp
@@ -665,7 +675,7 @@ elseif(PLAYER_TARGET_PLATFORM STREQUAL "SDL1")
 		USE_SDL=1
 		EASYRPG_CONFIG_NAME="config_sdl1.ini")
 elseif(PLAYER_TARGET_PLATFORM STREQUAL "libretro")
-	target_compile_definitions(${PROJECT_NAME} PUBLIC PLAYER_UI=LibretroUi USE_LIBRETRO=1)
+	target_compile_definitions(${PROJECT_NAME} PUBLIC PLAYER_UI=LibretroUi USE_LIBRETRO)
 	set(PLAYER_BUILD_EXECUTABLE OFF)
 	add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/builds/libretro)
 	target_link_libraries(${PROJECT_NAME} retro_common)
@@ -775,7 +785,7 @@ elseif(PLAYER_AUDIO_BACKEND STREQUAL "AESND")
 	target_sources(${PROJECT_NAME} PRIVATE
 		src/platform/wii/audio.cpp
 		src/platform/wii/audio.h)
-	target_compile_definitions(${PROJECT_NAME} PUBLIC AUDIO_AESND=1)
+	target_compile_definitions(${PROJECT_NAME} PUBLIC AUDIO_AESND)
 elseif(PLAYER_AUDIO_BACKEND STREQUAL ${PLAYER_TARGET_PLATFORM})
 
 elseif(PLAYER_AUDIO_BACKEND STREQUAL "OFF")
@@ -893,16 +903,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Emscripten")
 endif()
 
 # Endianess check
-if(CMAKE_VERSION VERSION_GREATER_EQUAL 3.20)
-	if(CMAKE_CXX_BYTE_ORDER STREQUAL "BIG_ENDIAN")
-		target_compile_definitions(${PROJECT_NAME} PRIVATE WORDS_BIGENDIAN=1)
-	endif()
-else()
-	include(TestBigEndian)
-	test_big_endian(WORDS_BIGENDIAN)
-	if(WORDS_BIGENDIAN)
-		target_compile_definitions(${PROJECT_NAME} PRIVATE WORDS_BIGENDIAN=1)
-	endif()
+if(CMAKE_CXX_BYTE_ORDER STREQUAL "BIG_ENDIAN")
+	target_compile_definitions(${PROJECT_NAME} PRIVATE WORDS_BIGENDIAN)
 endif()
 
 # App Icon (for macOS)
@@ -942,7 +944,7 @@ if(PLAYER_BUILD_LIBLCF)
 	target_link_libraries(${PROJECT_NAME} lcf)
 else()
 	# Use system package
-	player_find_package(NAME liblcf VERSION 0.8.1
+	player_find_package(NAME liblcf VERSION 0.8.2
 		TARGET liblcf::liblcf
 		REQUIRED)
 endif()
@@ -1041,6 +1043,7 @@ if(PLAYER_HAS_AUDIO)
 				src/platform/linux/midiout_device_alsa.cpp
 				src/platform/linux/midiout_device_alsa.h)
 			target_link_libraries(${PROJECT_NAME} ALSA::ALSA)
+			set(THREADS_PREFER_PTHREAD_FLAG ON)
 			find_package(Threads)
 			if(Threads_FOUND)
 				target_link_libraries(${PROJECT_NAME} Threads::Threads)
@@ -1087,18 +1090,14 @@ if(PLAYER_HAS_AUDIO)
 	set(PLAYER_AUDIO_RESAMPLER "Auto" CACHE STRING "Audio resampler to use. Options: Auto speexdsp samplerate OFF")
 	set_property(CACHE PLAYER_AUDIO_RESAMPLER PROPERTY STRINGS Auto speexdsp samplerate OFF)
 
-	if(PLAYER_AUDIO_RESAMPLER STREQUAL "Auto")
-		set(PLAYER_AUDIO_RESAMPLER_IS_AUTO ON)
-	endif()
-
 	cmake_dependent_option(PLAYER_WITH_SPEEXDSP
 		"Use speexdsp as resampler when available." ON
-		"PLAYER_HAS_AUDIO;PLAYER_AUDIO_RESAMPLER_IS_AUTO" OFF)
+		[[PLAYER_AUDIO_RESAMPLER STREQUAL "Auto"]] OFF)
 	cmake_dependent_option(PLAYER_WITH_SAMPLERATE
 		"Use libsamplerate as resampler when available." ON
-		"PLAYER_HAS_AUDIO;PLAYER_AUDIO_RESAMPLER_IS_AUTO" OFF)
+		[[PLAYER_AUDIO_RESAMPLER STREQUAL "Auto"]] OFF)
 
-	if(PLAYER_AUDIO_RESAMPLER_IS_AUTO)
+	if(PLAYER_AUDIO_RESAMPLER STREQUAL "Auto")
 		player_find_package(NAME speexdsp
 			CONDITION PLAYER_WITH_SPEEXDSP
 			DEFINITION HAVE_LIBSPEEXDSP
@@ -1487,6 +1486,8 @@ else() # library
 			src/platform/libretro/audio.h
 			src/platform/libretro/clock.cpp
 			src/platform/libretro/clock.h
+			src/platform/libretro/filesystem_libretro.cpp
+			src/platform/libretro/filesystem_libretro.h
 			src/platform/libretro/input_buttons.cpp
 			src/platform/libretro/ui.cpp
 			src/platform/libretro/ui.h

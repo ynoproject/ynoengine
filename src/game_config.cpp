@@ -122,6 +122,10 @@ Game_Config Game_Config::Create(CmdlineParser& cp) {
 	cfg.player.log_enabled.Set(false);
 #endif
 
+#if defined(__EMSCRIPTEN__)
+	cfg.player.screenshot_scale.Set(4);
+#endif
+
 	cp.Rewind();
 
 	config_path = GetConfigPath(cp);
@@ -349,13 +353,10 @@ Filesystem_Stream::OutputStream& Game_Config::GetLogFileOutput() {
 			return noop_stream;
 		}
 
-#ifndef ANDROID
-		// Make Directory not supported on Android, assume the path exists
 		if (!FileFinder::Root().MakeDirectory(FileFinder::GetPathAndFilename(path).first, true)) {
 			print_err();
 			return noop_stream;
 		}
-#endif
 
 		logging.handle = FileFinder::Root().OpenOutputStream(path, std::ios_base::out | std::ios_base::app);
 
