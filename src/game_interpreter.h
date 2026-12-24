@@ -20,6 +20,7 @@
 
 #include <cstdint>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 #include "async_handler.h"
@@ -86,9 +87,18 @@ public:
 	void InputButton();
 	void SetupChoices(const std::vector<std::string>& choices, int indent, PendingMessage& pm);
 
+	/**
+	 * Resolves a Maniac Patch @cmd (Call Command) into the actual EventCommand it represents.
+	 * If the input is not a @cmd it returns the command itself.
+	 * The resolved command is shared and overwritten on subsequent calls.
+	 *
+	 * @param com Command to process
+	 * @return com itself or a parsed Call Command
+	 */
+	const lcf::rpg::EventCommand& ResolveEventCommand(const lcf::rpg::EventCommand& com);
+
 	bool ExecuteCommand();
 	virtual bool ExecuteCommand(lcf::rpg::EventCommand const& com);
-
 
 	/**
 	 * Returns the interpreters current state information.
@@ -305,13 +315,14 @@ protected:
 	bool CommandManiacChangePictureId(lcf::rpg::EventCommand const& com);
 	bool CommandManiacSetGameOption(lcf::rpg::EventCommand const& com);
 	bool CommandManiacControlStrings(lcf::rpg::EventCommand const& com);
+	bool CommandManiacEditPicture(lcf::rpg::EventCommand const& com);
 	bool CommandManiacWritePicture(lcf::rpg::EventCommand const& com);
 	bool CommandManiacCallCommand(lcf::rpg::EventCommand const& com);
+	bool CommandManiacGetGameInfo(lcf::rpg::EventCommand const& com);
 	bool CommandEasyRpgSetInterpreterFlag(lcf::rpg::EventCommand const& com);
 	bool CommandEasyRpgProcessJson(lcf::rpg::EventCommand const& com);
 	bool CommandEasyRpgCloneMapEvent(lcf::rpg::EventCommand const& com);
 	bool CommandEasyRpgDestroyMapEvent(lcf::rpg::EventCommand const& com);
-	bool CommandManiacGetGameInfo(lcf::rpg::EventCommand const& com);
 
 	void SetSubcommandIndex(int indent, int idx);
 	uint8_t& ReserveSubcommandIndex(int indent);
@@ -361,19 +372,34 @@ protected:
 	KeyInputState _keyinput;
 	AsyncOp _async_op = {};
 
-	private:
-		void PushInternal(
-			InterpreterPush push_info,
-			std::vector<lcf::rpg::EventCommand> _list,
-			int _event_id,
-			int event_page_id = 0
-		);
+	/** Shared instance for ResolveEventCommand */
+	lcf::rpg::EventCommand resolved_cmd;
 
-		void PushInternal(Game_Event* ev, InterpreterExecutionType ex_type);
-		void PushInternal(Game_Event* ev, const lcf::rpg::EventPage* page, InterpreterExecutionType ex_type);
-		void PushInternal(Game_CommonEvent* ev, InterpreterExecutionType ex_type);
+private:
+	/** DynRPG: a command a plugin rewrote, restored once it was executed */
+	struct DynRpgRestore {
+		int frame = 0;
+		int index = 0;
+		lcf::rpg::EventCommand original;
+	};
+	std::optional<DynRpgRestore> _dynrpg_restore;
+
+	void RestoreDynRpgCommand();
+	void ResetDynRpgFrames(int first_frame);
+
+	void PushInternal(
+		InterpreterPush push_info,
+		std::vector<lcf::rpg::EventCommand> _list,
+		int _event_id,
+		int event_page_id = 0
+	);
+
+	void PushInternal(Game_Event* ev, InterpreterExecutionType ex_type);
+	void PushInternal(Game_Event* ev, const lcf::rpg::EventPage* page, InterpreterExecutionType ex_type);
+	void PushInternal(Game_CommonEvent* ev, InterpreterExecutionType ex_type);
 
 	friend class Game_Interpreter_Inspector;
+	friend class Game_DynRpg;
 };
 
 class Game_Interpreter_Inspector {

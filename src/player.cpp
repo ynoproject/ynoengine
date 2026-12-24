@@ -135,6 +135,10 @@ namespace Player {
 	int rng_seed = -1;
 	Game_ConfigPlayer player_config;
 	Game_ConfigGame game_config;
+
+	int frame_draw_accumulator = 0;
+	int frame_draw_percentage = 100;
+
 #ifdef __EMSCRIPTEN__
 	std::string emscripten_game_name;
 #endif
@@ -296,6 +300,11 @@ void Player::MainLoop() {
 	}
 }
 
+void Player::SetFrameSkip(int percentage) {
+	frame_draw_percentage = percentage;
+	frame_draw_accumulator = 0;
+}
+
 void Player::Pause() {
 	Audio().BGM_Pause();
 }
@@ -382,6 +391,9 @@ void Player::Update(bool update_scene) {
 		if (Main_Data::game_ineluki) {
 			Main_Data::game_ineluki->Update();
 		}
+		if (Main_Data::game_dynrpg) {
+			Main_Data::game_dynrpg->OnFrame(Scene::instance->type);
+		}
 		RuntimePatches::OnUpdate();
 		Scene::instance->Update();
 	}
@@ -393,7 +405,13 @@ void Player::Update(bool update_scene) {
 
 void Player::Draw() {
 	Graphics::Update();
-	Graphics::Draw(*DisplayUi->GetDisplaySurface());
+
+	frame_draw_accumulator += frame_draw_percentage;
+	if (frame_draw_accumulator >= 100) {
+		frame_draw_accumulator -= 100;
+		Graphics::Draw(*DisplayUi->GetDisplaySurface());
+	}
+
 	DisplayUi->UpdateDisplay();
 }
 
@@ -459,6 +477,8 @@ Game_Config Player::ParseCommandLine() {
 	auto cfg = Game_Config::Create(cp);
 
 	bool battletest_handled = false;
+
+	FileFinder::SetSaveFilesystem({});
 
 	cp.Rewind();
 	if (!cp.Done()) {
@@ -864,7 +884,11 @@ void Player::CreateGameObjects() {
 		if (!FileFinder::Game().FindFile("warp.dll").empty()) {
 			game_config.patch_powermode.Set(true);
 		}
+	}
 
+	if (game_config.patch_better_aep.Get()) {
+		// BetterAEP skips the built-in title so a map can draw a custom one
+		game_config.new_game.Set(true);
 	}
 
 	game_config.PrintActivePatches();
@@ -991,6 +1015,11 @@ void Player::ResetGameObjects() {
 	RuntimePatches::OnResetGameObjects();
 
 	Input::ResetMask();
+
+	// Reset SetGameOption global settings
+	// Differs from Maniac Patch which simply keeps them upon reset
+	Player::SetFrameSkip(100);
+	Game_Clock::SetTargetGameFps(DEFAULT_FPS);
 }
 
 static bool DefaultLmuStartFileExists(const FilesystemView& fs) {
@@ -1296,6 +1325,7 @@ void Player::SetupNewGame() {
 	Main_Data::game_system->SetAtbMode(static_cast<Game_System::AtbMode>(lcf::Data::battlecommands.easyrpg_default_atb_mode));
 
 	Main_Data::game_party->SetupNewGame();
+	Main_Data::game_dynrpg->OnNewGame();
 	SetupPlayerSpawn();
 	Scene::Push(std::make_shared<Scene_Map>(0));
 }
@@ -1495,25 +1525,37 @@ Engine options:
  --patch-antilag-switch SWITCH
                       Disables event page refreshing when the switch SWITCH is
                       enabled.
+ --patch-better-aep VAR
+                      Enable BetterAEP Patch by Cherry. When variable VAR is
+                      1 or 2, End Event Processing opens the load menu or
+                      quits. The title screen is skipped.
  --patch-common-this  Enable usage of "This Event" in common events in any
                       version of the engine.
  --patch-direct-menu VAR
                       Directly access subscreens of the default menu by setting
                       VAR.
- --patch-encounter-alert VAR
-                      Set troop id to variable VAR and skip random battles.
  --patch-dynrpg       Enable support of DynRPG patch by Cherry (very limited).
  --patch-easyrpg      Enable EasyRPG extensions.
+ --patch-encounter-alert [-sw SW] [-var VAR]
+                      Enable Encounter Randomness Alert Patch by KotatsuAkira.
+ --patch-explus [-var VAR [-var VAR2]]
+                      Enable EXPlus [+] Patch by bugmenot.
+ --patch-guardrevamp [-normal N] [-strong N]
+                      Enable GuardRevamp Patch by bugmenot.
  --patch-key-patch    Enable Key Patch by Ineluki.
  --patch-maniac [N]   Enable Maniac Patch by BingShan. Values for N:
                        - 1: Enable the patch (default)
                        - 2: Enable the patch but do not adjust variable ranges
                             to 32 bit.
+ --patch-monsca [-ARG VAR]...
+                      Enable MonSca Patch by bugmenot. ARG is one of: maxhp,
+                      maxsp, atk, def, spi, agi, exp, gold, item, droprate,
+                      lvlscale, plus.
  --patch-pic-unlock   Picture movement is not interrupted by messages in any
                       version of the engine.
+ --patch-powermode    Enable PowerMode 2003 Patch by Firesta.
  --patch-rpg2k3-cmds  Support all RPG Maker 2003 event commands in any version
                       of the engine.
- --patch-powermode    Enable PowerMode 2003 Patch by Firesta.
  --no-patch           Disable all engine patches. To disable a single patch,
                       prefix any of the patch options with --no-
  --project-path PATH  Instead of using the working directory, the game in PATH
@@ -1534,6 +1576,8 @@ Video options:
  --fps-limit          In combination with --no-vsync sets a custom frames per
                       second limit. The default is 60 FPS. Use --no-fps-limit
                       to run with unlimited frames per second.
+ --fps-render-window  Always show the frames per second counter inside the
+                      window, also in fullscreen mode.
  --fullscreen         Start in fullscreen mode.
  --game-resolution R  Force a different game resolution. This is experimental
                       and can cause glitches or break games!
@@ -1562,6 +1606,8 @@ Video options:
  --vsync              Enables vertical sync if supported on this platform.
                       Disable with --no-vsync.
  --window             Start in windowed mode.
+ --window-zoom N      In windowed mode the window size is N times the game
+                      resolution. The default is 2.
 
 Audio options:
  --no-audio           Disable audio (in case you prefer your own music).

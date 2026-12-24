@@ -16,11 +16,14 @@
  */
 
 // Headers
+#include <algorithm>
 #include <cctype>
 #include <sstream>
 #include <iterator>
 
 #include "compiler.h"
+#include "input_buttons.h"
+#include "main_data.h"
 #include "utils.h"
 #include "window_message.h"
 #include "game_actors.h"
@@ -133,6 +136,13 @@ Window_Message::~Window_Message() {
 	}
 }
 
+namespace {
+	bool IsDecisionOrMouseTriggered() {
+		return Input::IsTriggered(Input::DECISION) ||
+			(Main_Data::game_system->IsMessageMouseEnabled() && Input::IsTriggered(Input::MOUSE_LEFT));
+	}
+}
+
 void Window_Message::StartMessageProcessing(PendingMessage pm) {
 	text.clear();
 	pending_message = std::move(pm);
@@ -207,7 +217,11 @@ void Window_Message::OnFinishPage() {
 		StartNumberInputProcessing();
 	} else if (!kill_page) {
 		DebugLog("{}: SET PAUSE");
-		SetPause(true);
+
+		if (!((Player::debug_flag || Main_Data::game_system->IsFastForwardText()) &&
+			Input::IsPressed(Input::DEBUG_MESSAGE_FAST_FORWARD))) {
+				SetPause(true);
+		}
 	}
 
 	line_count = 0;
@@ -221,6 +235,10 @@ void Window_Message::StartChoiceProcessing() {
 
 void Window_Message::StartNumberInputProcessing() {
 	number_input_window->SetMaxDigits(pending_message.GetNumberInputDigits());
+	if (Player::IsPatchDynRpg()) {
+		// DynRPG patch: Input Number starts at the value of the variable instead of 0
+		number_input_window->SetNumber(std::max<int>(0, Main_Data::game_variables->Get(pending_message.GetNumberInputVariable())));
+	}
 	if (IsFaceEnabled() && !Main_Data::game_system->IsMessageFaceRightPosition()) {
 		number_input_window->SetX(Player::message_box_offset_x + LeftMargin + FaceSize + RightFaceMargin);
 	} else {
@@ -479,9 +497,10 @@ void Window_Message::UpdateMessage() {
 	// Message Box Show Message rendering loop
 	bool instant_speed_forced = false;
 
-	if (Player::debug_flag && Input::IsPressed(Input::SHIFT)) {
-		instant_speed = true;
-		instant_speed_forced = true;
+	if ((Player::debug_flag || Main_Data::game_system->IsFastForwardText()) &&
+		(Input::IsPressed(Input::SHIFT) || Input::IsPressed(Input::DEBUG_MESSAGE_FAST_FORWARD))) {
+			instant_speed = true;
+			instant_speed_forced = true;
 	}
 
 	auto system = Cache::SystemOrBlack();
@@ -586,7 +605,7 @@ void Window_Message::UpdateMessage() {
 						text_color = pres.values[1] * 10 + pres.values[0];
 					} else {
 						// Maniacs \C[n] (arbitrary amount of colors)
-						text_color = pres.values[0];
+						text_color = pres.values.empty() ? 0 : pres.values[0];
 					}
 				}
 				else {
@@ -810,7 +829,7 @@ void Window_Message::UpdateCursorRect() {
 }
 
 void Window_Message::WaitForInput() {
-	if (Input::IsTriggered(Input::DECISION) ||
+	if (IsDecisionOrMouseTriggered() ||
 			Input::IsTriggered(Input::CANCEL)) {
 		SetPause(false);
 	}
@@ -824,7 +843,7 @@ void Window_Message::InputChoice() {
 			Main_Data::game_system->SePlay(Main_Data::game_system->GetSystemSE(Main_Data::game_system->SFX_Cancel));
 			choice_result = pending_message.GetChoiceCancelType() - 1; // Cancel
 		}
-	} else if (Input::IsTriggered(Input::DECISION)) {
+	} else if (IsDecisionOrMouseTriggered()) {
 		if (!pending_message.IsChoiceEnabled(index)) {
 			Main_Data::game_system->SePlay(Main_Data::game_system->GetSystemSE(Main_Data::game_system->SFX_Buzzer));
 			return;
@@ -846,7 +865,7 @@ void Window_Message::InputChoice() {
 
 void Window_Message::InputNumber() {
 	number_input_window->SetVisible(true);
-	if (Input::IsTriggered(Input::DECISION)) {
+	if (IsDecisionOrMouseTriggered()) {
 		Main_Data::game_system->SePlay(Main_Data::game_system->GetSystemSE(Main_Data::game_system->SFX_Decision));
 		Main_Data::game_variables->Set(pending_message.GetNumberInputVariable(), number_input_window->GetNumber());
 		Game_Map::SetNeedRefresh(true);

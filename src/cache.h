@@ -43,6 +43,17 @@ namespace Cache {
 	BitmapRef Battlecharset(std::string_view filename);
 	BitmapRef Battleweapon(std::string_view filename);
 	BitmapRef Charset(std::string_view filename);
+
+	/**
+	 * Loads an image of a DynRPG plugin. Plugins name images by their path in
+	 * the game folder (e.g. "Picture\\clock.png"), with or without extension.
+	 * A missing image gives a warning and an empty image.
+	 *
+	 * @param filename path from the game folder
+	 * @param transparent use the transparent color
+	 */
+	BitmapRef DynRpgAsset(std::string_view filename, bool transparent = true);
+
 	BitmapRef Exfont();
 	BitmapRef Faceset(std::string_view filename);
 	BitmapRef Frame(std::string_view filename, bool transparent = true);
@@ -56,8 +67,14 @@ namespace Cache {
 	BitmapRef System2(std::string_view filename);
 
 	BitmapRef Tile(std::string_view filename, int tile_id);
-	BitmapRef SpriteEffect(const BitmapRef& src_bitmap, const Rect& rect, bool flip_x, bool flip_y, const Tone& tone, const Color& blend);
+	BitmapRef SpriteEffect(const BitmapRef& src_bitmap, const Rect& rect, bool flip_x, bool flip_y, const Tone& tone, const Color& blend, bool invalidate = false);
 
+	/**
+	 * Removes all cached entries of the given section
+	 *
+	 * @param section Cache section to remove
+	 */
+	void Invalidate(std::string_view section);
 	void Clear();
 	void ClearAll();
 

@@ -545,7 +545,7 @@ void Window_Settings::RefreshLicense() {
 	AddOption(MenuItem("libpng", "For reading and writing PNG image files", "zlib"), [](){});
 	AddOption(MenuItem("zlib", "Implements deflate used in ZIP archives and PNG images", "zlib"), [](){});
 	AddOption(MenuItem("Pixman", "Pixel-manipulation library", "MIT"), [](){});
-	AddOption(MenuItem("fmtlib", "Text formatting library", "BSD"), [](){});
+	AddOption(MenuItem("fmtlib", "Text formatting library", "MIT"), [](){});
 	// No way to detect them - Used by liblcf
 	AddOption(MenuItem("expat", "XML parser", "MIT"), [](){});
 	AddOption(MenuItem("ICU", "Unicode library", "ICU"), [](){});
@@ -665,7 +665,7 @@ void Window_Settings::RefreshButtonList() {
 			break;
 		case 2:
 			buttons = {	Input::DEBUG_MENU, Input::DEBUG_THROUGH, Input::DEBUG_SAVE, Input::DEBUG_ABORT_EVENT,
-				Input::SHOW_LOG };
+				Input::DEBUG_MESSAGE_FAST_FORWARD, Input::SHOW_LOG };
 			break;
 	}
 

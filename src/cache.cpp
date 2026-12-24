@@ -36,6 +36,7 @@
 #include <lcf/data.h>
 #include <fmt/format.h>
 #include "game_clock.h"
+#include "game_dynrpg.h"
 #include "translation.h"
 
 using namespace std::chrono_literals;
@@ -160,6 +161,7 @@ namespace {
 			Battlecharset,
 			Battleweapon,
 			Frame,
+			DynRpgAsset,
 			END
 		};
 
@@ -168,6 +170,7 @@ namespace {
 	using DummyRenderer = BitmapRef(*)();
 
 	template<Material::Type T> BitmapRef DrawCheckerboard();
+	template<Material::Type T> BitmapRef CreateEmpty();
 
 	BitmapRef DummySystem() {
 		return Bitmap::Create(system_h, sizeof(system_h), true, Bitmap::Flag_System | Bitmap::Flag_ReadOnly);
@@ -199,6 +202,8 @@ namespace {
 		{ "BattleCharSet", DrawCheckerboard<Material::Battlecharset>, true, 144, 144, 384, 384, true, false },
 		{ "BattleWeapon", DrawCheckerboard<Material::Battleweapon>, true, 192, 192, 512, 512, true, false },
 		{ "Frame", DrawCheckerboard<Material::Frame>, true, 320, 320, 240, 240, true, true },
+		// No directory: the path starts at the game folder. A missing image is empty, not a checkerboard over the screen
+		{ "", CreateEmpty<Material::DynRpgAsset>, true, 1, 640, 1, 480, false, true },
 	};
 
 	template<Material::Type T>
@@ -249,6 +254,7 @@ namespace {
 		BitmapRef bmp;
 
 		const auto key = MakeHashKey(s.directory, filename, transparent, extra_flags);
+
 		auto it = cache.find(key);
 		if (it == cache.end()) {
 			if (filename == CACHE_DEFAULT_BITMAP) {
@@ -374,6 +380,11 @@ BitmapRef Cache::Chipset(std::string_view file) {
 	return LoadBitmap<Material::Chipset>(file);
 }
 
+BitmapRef Cache::DynRpgAsset(std::string_view file, bool transparent) {
+	// Plugins differ in whether they pass the extension
+	return LoadBitmap<Material::DynRpgAsset>(DynRpg::StripImageExtension(ToString(file)), transparent);
+}
+
 BitmapRef Cache::Faceset(std::string_view file) {
 	return LoadBitmap<Material::Faceset>(file);
 }
@@ -476,7 +487,7 @@ BitmapRef Cache::Tile(std::string_view filename, int tile_id) {
 	} else { return it->second.lock(); }
 }
 
-BitmapRef Cache::SpriteEffect(const BitmapRef& src_bitmap, const Rect& rect, bool flip_x, bool flip_y, const Tone& tone, const Color& blend) {
+BitmapRef Cache::SpriteEffect(const BitmapRef& src_bitmap, const Rect& rect, bool flip_x, bool flip_y, const Tone& tone, const Color& blend, bool invalidate) {
 	std::string id = ToString(src_bitmap->GetId());
 
 	if (id.empty()) {
@@ -500,7 +511,7 @@ BitmapRef Cache::SpriteEffect(const BitmapRef& src_bitmap, const Rect& rect, boo
 
 	const auto it = cache_effects.find(key);
 
-	if (it == cache_effects.end() || it->second.expired()) {
+	if (it == cache_effects.end() || it->second.expired() || invalidate) {
 		BitmapRef bitmap_effects;
 
 		auto create = [&rect] () -> BitmapRef {
@@ -536,6 +547,16 @@ BitmapRef Cache::SpriteEffect(const BitmapRef& src_bitmap, const Rect& rect, boo
 
 		return(cache_effects[key] = bitmap_effects).lock();
 	} else { return it->second.lock(); }
+}
+
+void Cache::Invalidate(std::string_view section) {
+	for (auto it = cache.begin(); it != cache.end(); ) {
+		if (StartsWith(it->first, section)) {
+			it = cache.erase(it);
+		} else {
+			++it;
+		}
+	}
 }
 
 void Cache::Clear() {
