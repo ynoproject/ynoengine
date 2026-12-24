@@ -71,6 +71,8 @@
 #include "baseui.h"
 #include "algo.h"
 
+inline bool fakeFullscreen = false;
+
 using namespace Game_Interpreter_Shared;
 
 enum BranchSubcommand {
@@ -3715,7 +3717,13 @@ bool Game_Interpreter::CommandConditionalBranch(lcf::rpg::EventCommand const& co
 					break;
 				case 3:
 					// Is Fullscreen active?
-					result = DisplayUi->IsFullscreen();
+					auto cfg = DisplayUi->GetConfig();
+					if (!cfg.fullscreen.IsOptionVisible() || cfg.fullscreen.IsLocked()) {
+						result = fakeFullscreen;
+					} else {
+						result = DisplayUi->IsFullscreen();
+					}
+
 					break;
 			}
 		}
@@ -4182,6 +4190,7 @@ bool Game_Interpreter::CommandToggleFullscreen(lcf::rpg::EventCommand const& /* 
 	auto cfg = DisplayUi->GetConfig();
 	if (!cfg.fullscreen.IsOptionVisible() || cfg.fullscreen.IsLocked()) {
 		Output::Debug("ToggleFullscreen: Not supported on this platform");
+		fakeFullscreen ^= 1;
 		return true;
 	}
 
